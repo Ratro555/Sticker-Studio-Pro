@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TG Sticker Studio Pro - Online</title>
+    <!-- Подключаем React и ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Подключаем Babel для обработки JSX в браузере -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Подключаем Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Подключаем иконки Lucide через CDN -->
+    <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(79, 70, 229, 0.3);
+        }
+        /* Стили для иконок lucide */
+        .lucide {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        // Исправленный компонент иконки для работы с UMD версией Lucide
+        const Icon = ({ name, className }) => {
+            const iconRef = useRef(null);
+            
+            useEffect(() => {
+                if (window.lucide && iconRef.current) {
+                    // Очищаем предыдущее содержимое
+                    iconRef.current.innerHTML = '';
+                    // Создаем иконку
+                    const iconName = name.toLowerCase().replace(/([a-z0-9])([A-Z])/g, '$1-$2');
+                    const iconData = window.lucide.icons[name] || window.lucide.icons[iconName];
+                    
+                    if (iconData) {
+                        const svg = window.lucide.createIcons({
+                            icons: { [name]: iconData },
+                            nameAttr: 'data-lucide'
+                        });
+                        // Вставляем вручную если createIcons не сработал автоматически
+                        const tempDiv = document.createElement('div');
+                        tempDiv.innerHTML = iconData.toSvg ? iconData.toSvg() : '';
+                        if (tempDiv.firstChild) {
+                            iconRef.current.appendChild(tempDiv.firstChild);
+                        }
+                    }
+                }
+            }, [name]);
+
+            return <div ref={iconRef} className={className} style={{ display: 'inline-block' }}></div>;
+        };
+
+        function App() {
+            const [videoSrc, setVideoSrc] = useState(null);
+            const [fileName, setFileName] = useState("");
+            const [startTime, setStartTime] = useState(0);
+            const [duration, setDuration] = useState(2.9);
+            const [videoMeta, setVideoMeta] = useState({ width: 0, height: 0, duration: 0 });
+            const [copied, setCopied] = useState(false);
+            const [os, setOs] = useState('win');
+            const [mode, setMode] = useState('sticker');
+            const [ffmpegPath, setFfmpegPath] = useState('C:\\Users\\user\\Desktop\\ярлыки\\FFmpeg\\ffmpeg-master-latest-win64-gpl-shared\\bin\\ffmpeg.exe');
+            
+            const videoRef = useRef(null);
+
+            const handleFileChange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    setFileName(file.name);
+                    setVideoSrc(URL.createObjectURL(file));
+                    setCopied(false);
+                }
+            };
+
+            const onMetadata = (e) => {
+                setVideoMeta({
+                    width: e.target.videoWidth,
+                    height: e.target.videoHeight,
+                    duration: e.target.duration
+                });
+            };
+
+            const getCommand = () => {
+                const quote = os === 'win' ? '"' : "'";
+                const fullFfmpegPath = os === 'win' 
+                    ? (ffmpegPath.includes('ffmpeg.exe') ? ffmpegPath : `${ffmpegPath}\\ffmpeg.exe`)
+                    : 'ffmpeg';
+                
+                const targetSize = mode === 'emoji' ? '100' : '512';
+                const bitrate = mode === 'emoji' ? '128k' : '256k';
+                
+                const videoFilter = `"scale=${targetSize}:${targetSize}:force_original_aspect_ratio=decrease,pad=${targetSize}:${targetSize}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1,fps=30"`;
+                
+                const baseCmd = `-i ${quote}${fileName}${quote} -ss ${startTime} -t ${duration} -vf ${videoFilter} -c:v libvpx-vp9 -pix_fmt yuva420p -b:v ${bitrate} -an -metadata:s:v:0 alpha_mode="1" sticker.webm`;
+
+                return os === 'win' ? `& ${quote}${fullFfmpegPath}${quote} ${baseCmd}` : `ffmpeg ${baseCmd}`;
+            };
+
+            const copyToClipboard = () => {
+                const textArea = document.createElement("textarea");
+                textArea.value = getCommand();
+                textArea.style.position = "fixed";
+                textArea.style.left = "-9999px";
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                } catch (err) {
+                    console.error('Ошибка копирования:', err);
+                }
+                document.body.removeChild(textArea);
+            };
+
+            return (
+                <div className="min-h-screen p-4 md:p-8">
+                    <div className="max-w-5xl mx-auto">
+                        
+                        <header className="flex flex-col lg:flex-row items-center justify-between mb-8 bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-200 gap-4">
+                            <div className="flex items-center gap-4">
+                                <div className="bg-[#0088cc] p-3 rounded-2xl shadow-lg shadow-blue-100">
+                                    <Icon name="Video" className="text-white w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-black tracking-tight">Sticker Studio Pro</h1>
+                                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider text-indigo-600">Подготовка к Telegram</p>
+                                </div>
+                            </div>
+                            
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <div className="flex bg-slate-100 p-1 rounded-xl mr-2">
+                                    <button 
+                                        onClick={() => setMode('sticker')}
+                                        className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-2 ${mode === 'sticker' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-400'}`}
+                                    >
+                                        Стикер (512px)
+                                    </button>
+                                    <button 
+                                        onClick={() => setMode('emoji')}
+                                        className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-2 ${mode === 'emoji' ? 'bg-white shadow-sm text-amber-600' : 'text-slate-400'}`}
+                                    >
+                                        Эмодзи (100px)
+                                    </button>
+                                </div>
+
+                                <div className="flex bg-slate-100 p-1 rounded-xl">
+                                    <button onClick={() => setOs('win')} className={`px-4 py-2 rounded-lg text-xs font-black transition-all ${os === 'win' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-400'}`}>Windows</button>
+                                    <button onClick={() => setOs('nix')} className={`px-4 py-2 rounded-lg text-xs font-black transition-all ${os === 'nix' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-400'}`}>Mac/Linux</button>
+                                </div>
+                            </div>
+                        </header>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            
+                            <div className="space-y-6">
+                                <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+                                    <h2 className="text-lg font-black mb-6 flex items-center gap-3">
+                                        <Icon name="Scissors" className="w-5 h-5 text-indigo-500" />
+                                        Настройка фрагмента
+                                    </h2>
+                                    
+                                    {!videoSrc ? (
+                                        <label className="flex flex-col items-center justify-center w-full h-80 border-4 border-dashed border-slate-100 rounded-[2.5rem] hover:bg-slate-50 cursor-pointer transition-all group">
+                                            <Icon name="Upload" className="w-12 h-12 text-slate-300 group-hover:scale-110 transition-transform" />
+                                            <span className="mt-6 text-slate-400 font-bold">Выберите видеофайл</span>
+                                            <input type="file" className="hidden" accept="video/*,image/gif" onChange={handleFileChange} />
+                                        </label>
+                                    ) : (
+                                        <div className="space-y-8">
+                                            <div className={`relative mx-auto aspect-square bg-slate-900 rounded-[2.5rem] overflow-hidden shadow-2xl ring-[12px] ring-white transition-all ${mode === 'emoji' ? 'max-w-[200px]' : 'max-w-[350px]'}`}>
+                                                <video 
+                                                    ref={videoRef}
+                                                    src={videoSrc} 
+                                                    onLoadedMetadata={onMetadata}
+                                                    className="w-full h-full object-contain"
+                                                    muted loop autoPlay
+                                                />
+                                            </div>
+
+                                            <div className="space-y-2 px-2">
+                                                <div className="flex justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                    <span>Старт: {startTime.toFixed(1)}с</span>
+                                                    <span className="text-indigo-500 font-black">Длина: {duration}с</span>
+                                                </div>
+                                                <input 
+                                                    type="range" 
+                                                    min="0" 
+                                                    max={Math.max(0, videoMeta.duration - duration)} 
+                                                    step="0.1"
+                                                    value={startTime}
+                                                    onChange={(e) => {
+                                                        const val = parseFloat(e.target.value);
+                                                        setStartTime(val);
+                                                        videoRef.current.currentTime = val;
+                                                    }}
+                                                    className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+                                    <h2 className="text-lg font-black mb-4 flex items-center gap-3 text-slate-700">
+                                        <Icon name="Folder" className="w-5 h-5 text-blue-500" />
+                                        Путь к FFmpeg
+                                    </h2>
+                                    <input 
+                                        type="text" 
+                                        value={ffmpegPath}
+                                        onChange={(e) => setFfmpegPath(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-xs font-mono focus:border-blue-500 focus:outline-none transition-all shadow-inner"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-6">
+                                <div className="bg-slate-900 p-8 rounded-[3rem] shadow-2xl text-white relative">
+                                    <h2 className="text-xl font-black mb-6 flex items-center gap-3">
+                                        <Icon name="Terminal" className="w-6 h-6 text-emerald-400" />
+                                        Команда для запуска
+                                    </h2>
+                                    
+                                    <div className="bg-black/40 p-6 rounded-3xl font-mono text-[11px] leading-relaxed text-emerald-300 border border-white/5 break-all mb-8 shadow-inner min-h-[140px]">
+                                        {videoSrc ? getCommand() : "# Здесь появится код для терминала..."}
+                                    </div>
+
+                                    <button 
+                                        disabled={!videoSrc}
+                                        onClick={copyToClipboard}
+                                        className={`w-full py-5 rounded-2xl font-black text-lg flex items-center justify-center gap-3 transition-all ${
+                                            copied ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : 'bg-white text-slate-900 hover:bg-slate-100 active:scale-95'
+                                        } disabled:opacity-20`}
+                                    >
+                                        <Icon name={copied ? "Check" : "Copy"} className="w-6 h-6" />
+                                        {copied ? "Команда в буфере!" : "Скопировать команду"}
+                                    </button>
+
+                                    <div className="mt-8 space-y-4">
+                                        <div className="flex gap-4 items-center p-4 bg-white/5 rounded-2xl border border-white/10">
+                                            <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-500">
+                                                <Icon name="Scaling" className="w-5 h-5" />
+                                            </div>
+                                            <div>
+                                                <p className="text-xs font-black uppercase tracking-widest text-slate-300">Коррекция пропорций</p>
+                                                <p className="text-[10px] text-slate-500 font-medium leading-tight mt-1">
+                                                    Команда автоматически сделает квадрат {mode === 'emoji' ? '100x100' : '512x512'} с прозрачными полями.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-blue-50 p-6 rounded-[2rem] border border-blue-100 flex gap-4">
+                                    <Icon name="Info" className="w-6 h-6 text-blue-500 flex-shrink-0 mt-1" />
+                                    <div className="text-[11px] text-blue-900 font-medium leading-relaxed">
+                                        <b>Как запустить:</b> Скопируйте команду, откройте PowerShell в папке с видео, вставьте текст и нажмите Enter. Готовый файл появится мгновенно.
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                    <footer className="mt-12 text-center text-slate-400 text-[10px] font-bold uppercase tracking-[0.2em]">
+                        TG Sticker Studio Pro • Версия для GitHub Pages
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
